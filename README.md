@@ -1,0 +1,68 @@
+# سوق البياع
+
+تطبيق Flutter عربي باتجاه RTL لبيع وشراء المنتجات في العراق. يعمل بمعاينة محلية ببيانات عراقية، ويتصل بـ Supabase عند تمرير إعدادات المشروع.
+
+## التشغيل
+
+```powershell
+flutter pub get
+flutter run --dart-define-from-file=supabase.local.env
+```
+
+تم إعداد `supabase.local.env` محلياً ويُستثنى من Git؛ لا ترفعه للمستودع. شغّل من VS Code باستخدام إعداد «سوق البياع (Supabase)» أو بالأمر أعلاه. للتوزيع، مرر إعدادات مشروع الإنتاج عبر `--dart-define` أو ملف إعداد خاص ببيئة البناء. أضف `--dart-define=SUPPORT_WHATSAPP=9647...` عند ضبط رقم الدعم. لا تضع مفتاح `service_role` أو `sb_secret` في تطبيق العميل.
+
+## إصدار الإنتاج
+
+يتوقف التطبيق في وضع Release إذا لم تُمرر إعدادات Supabase. مثال بناء Android App Bundle:
+
+```powershell
+flutter build appbundle --release `
+  --dart-define=APP_ENV=production `
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY `
+  --dart-define=SUPPORT_WHATSAPP=9647XXXXXXXXX
+```
+
+أنشئ مفتاح رفع Android ثم خزّن بياناته محلياً في `android/key.properties` اعتماداً على `android/key.properties.example`:
+
+```powershell
+keytool -genkeypair -v -keystore android/upload-keystore.jks `
+  -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+هذا الملف ومفاتيح keystore مستثناة من Git. احتفظ بنسخة احتياطية آمنة من keystore وكلمات مروره؛ فقدانها قد يمنع تحديث التطبيق المنشور. يتطلب النشر على iOS أيضاً إعداد شهادة التوزيع وملف provisioning في Apple Developer.
+
+## إعداد Supabase
+
+شغّل ملفات `supabase/migrations/` بالترتيب في SQL Editor:
+
+1. `202612050001_marketplace.sql` ينشئ الجداول والفهارس وبيانات الأقسام وسياسات RLS وbucket الصور وRealtime.
+2. `202612050002_launch_readiness.sql` يضيف تحديثات التوصيل، الموافقة الاختيارية على إظهار رقم البائع (ولا يكشف رقم الهاتف مباشرة عبر جدول الملفات)، حذف الحساب مع تنقيح سجل الطلبات، وإدارة تذاكر الدعم بصلاحيات مقيدة.
+
+أضف عنوان التطبيق المنشور إلى إعدادات Auth المسموح بها، واضبط مزود SMS والبريد وتأكيد الحساب حسب سياسة المشروع.
+
+### منح صلاحية الإدارة
+
+يسجل المسؤول الدخول بالطريقة نفسها (البريد أو الهاتف وكلمة المرور). بعد ذلك، أضف UUID حسابه يدوياً من Supabase SQL Editor إلى قائمة السماح؛ لا تمنح صلاحيات الإدارة من التطبيق:
+
+```sql
+insert into public.app_admins (user_id)
+select id from auth.users
+where email = 'ADMIN_EMAIL' or phone = '+9647XXXXXXXXX'
+on conflict (user_id) do nothing;
+```
+
+لا يظهر رابط لوحة التذاكر إلا للحسابات المدرجة. سياسات RLS تمنع المستخدمين الآخرين من قراءة التذاكر أو الرد عليها.
+
+طبقة الاتصال في `lib/services/supabase/market_service.dart` توفر تحميل الإعلانات مع ترقيم الصفحات، المحفوظات، إنشاء إعلان وطلب، تسجيل الدخول/إنشاء الحساب، واشتراك Realtime للإعلانات. دون إعداد Supabase تظهر بيانات تجريبية ولا تُحفظ التغييرات بعد إغلاق التطبيق.
+
+## سياسة الخصوصية
+
+الرابط العام للسياسة العربية: https://tufabxtvdlotkdsquutf.supabase.co/storage/v1/object/public/legal-documents/privacy-policy-ar.txt
+
+## الاختبارات
+
+```powershell
+flutter test
+flutter analyze
+```
