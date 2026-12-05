@@ -17,6 +17,8 @@ flutter run --dart-define-from-file=supabase.local.env
 
 ## إصدار الإنتاج
 
+أيقونة Google Play بحجم 512×512: `assets/store/play-store-icon-512.png`. يظهر زر واتساب الدعم فقط عند تمرير `SUPPORT_WHATSAPP`؛ وإلا تبقى تذاكر الدعم داخل التطبيق متاحة.
+
 يتوقف التطبيق في وضع Release إذا لم تُمرر إعدادات Supabase. مثال بناء Android App Bundle:
 
 ```powershell
@@ -62,7 +64,15 @@ on conflict (user_id) do nothing;
 
 ## سياسة الخصوصية
 
-الرابط العام للسياسة العربية: https://tufabxtvdlotkdsquutf.supabase.co/storage/v1/object/public/legal-documents/privacy-policy-ar.txt
+الرابط العام للسياسة العربية: https://alnwm161-web.github.io/albaya/privacy.html
+
+صفحة طلب حذف الحساب والبيانات (تُستخدم أيضاً في Google Play Console):
+https://alnwm161-web.github.io/albaya/delete-account.html
+
+يمكن طلب الحذف من التطبيق أو عبر البريد العام `alnwm161@gmail.com`. تُزال بيانات
+الحساب والصور فور تنفيذ الطلب، وتُحذف السجلات المنقّحة خلال 12 شهراً. شغّل
+الترحيل `202612050003_account_deletion_retention.sql` لتفعيل التنظيف الدوري في
+قاعدة البيانات.
 
 ## الاختبارات
 

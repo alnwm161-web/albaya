@@ -17,8 +17,9 @@ const ink = Color(0xFF172B26);
 const muted = Color(0xFF71807B);
 const surface = Color(0xFFF5F7F6);
 const supportWhatsapp = String.fromEnvironment('SUPPORT_WHATSAPP');
-const privacyPolicyUrl =
-    'https://tufabxtvdlotkdsquutf.supabase.co/storage/v1/object/public/legal-documents/privacy-policy-ar.txt';
+const privacyPolicyUrl = 'https://alnwm161-web.github.io/albaya/privacy.html';
+const accountDeletionUrl =
+    'https://alnwm161-web.github.io/albaya/delete-account.html';
 const appEnvironment = String.fromEnvironment(
   'APP_ENV',
   defaultValue: 'development',
@@ -778,6 +779,11 @@ class _MarketShellState extends State<MarketShell> {
       ),
       _profileLink(Icons.edit_outlined, 'تعديل بياناتي', _showProfileEdit),
       _profileLink(Icons.support_agent, 'الدعم والمساعدة', _showSupport),
+      _profileLink(
+        Icons.delete_outline,
+        'طلب حذف الحساب عبر الويب',
+        _openAccountDeletionPage,
+      ),
       _profileLink(Icons.help_outline, 'الأسئلة الشائعة', _showFaq),
       _profileLink(
         Icons.description_outlined,
@@ -1035,7 +1041,7 @@ class _MarketShellState extends State<MarketShell> {
           'نجمع البيانات اللازمة للحساب والإعلانات والطلبات والدعم، ولا نبيع بياناتك. '
           'رقم البائع مخفي افتراضياً ويظهر للعامة فقط إذا فعّلت إظهاره. '
           'عنوان التوصيل ورقم هاتف المشتري يقتصر الاطلاع عليهما على أطراف الطلب. '
-          'يمكنك تعديل بياناتك أو طلب حذف الحساب من صفحة «حسابي». '
+          'يمكنك تعديل بياناتك أو حذف الحساب من «حسابي»، أو إرسال طلب حذف عبر صفحة الويب. '
           'اقرأ السياسة الكاملة لمعرفة تفاصيل الاستخدام والاحتفاظ والحذف.',
           style: TextStyle(height: 1.7),
         ),
@@ -1064,6 +1070,18 @@ class _MarketShellState extends State<MarketShell> {
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر فتح رابط سياسة الخصوصية')),
+      );
+    }
+  }
+
+  Future<void> _openAccountDeletionPage() async {
+    final opened = await launchUrl(
+      Uri.parse(accountDeletionUrl),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح صفحة طلب حذف الحساب')),
       );
     }
   }
@@ -3269,11 +3287,12 @@ class _SupportSheetState extends State<SupportSheet> {
           style: FilledButton.styleFrom(backgroundColor: emerald),
           child: Text(_sending ? 'جارٍ الإرسال...' : 'إرسال تذكرة الدعم'),
         ),
-        OutlinedButton.icon(
-          onPressed: _openSupportWhatsapp,
-          icon: const Icon(Icons.chat_outlined),
-          label: const Text('تواصل مباشر عبر واتساب'),
-        ),
+        if (supportWhatsapp.isNotEmpty)
+          OutlinedButton.icon(
+            onPressed: _openSupportWhatsapp,
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('تواصل مباشر عبر واتساب'),
+          ),
       ],
     ),
   );
