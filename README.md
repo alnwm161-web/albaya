@@ -47,6 +47,24 @@ keytool -genkeypair -v -keystore android/upload-keystore.jks `
 
 أضف عنوان التطبيق المنشور إلى إعدادات Auth المسموح بها، واضبط مزود SMS والبريد وتأكيد الحساب حسب سياسة المشروع.
 
+لتفعيل تسجيل الدخول برمز SMS، فعّل `Phone` من `Authentication > Sign In / Providers`، ثم اضبط مزود SMS في إعدادات Auth. التطبيق يرسل الرمز عند اختيار الهاتف في شاشة الدخول، ويشترط أن يكون الرقم بصيغة عراقية أو دولية؛ أرقام العراق المحلية تُحوّل تلقائياً إلى `+964`. لا يُنشأ حساب جديد من شاشة الدخول، ويظل إنشاء الحساب متاحاً من تبويب «حساب جديد». يلزم إعداد بيانات مزود SMS في لوحة Supabase حتى تصل الرسائل فعلياً.
+
+### تسجيل الدخول عبر Facebook
+
+فعّل Facebook من `Authentication > Sign In / Providers` في Supabase، ثم أدخل Facebook App ID وApp Secret. في إعدادات Facebook Login أضف عنوان إعادة التوجيه التالي ضمن `Valid OAuth Redirect URIs`:
+
+```text
+https://tufabxtvdlotkdsquutf.supabase.co/auth/v1/callback
+```
+
+اسمح أيضاً بعنوان التطبيق التالي في `Authentication > URL Configuration > Redirect URLs` في Supabase:
+
+```text
+souq-albayaa://login-callback/
+```
+
+على الويب يعود OAuth إلى عنوان الصفحة الحالية. لا تضع Facebook App Secret في التطبيق أو المستودع.
+
 ### منح صلاحية الإدارة
 
 يسجل المسؤول الدخول بالطريقة نفسها (البريد أو الهاتف وكلمة المرور). بعد ذلك، أضف UUID حسابه يدوياً من Supabase SQL Editor إلى قائمة السماح؛ لا تمنح صلاحيات الإدارة من التطبيق:

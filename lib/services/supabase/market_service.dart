@@ -1,14 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../models/product.dart';
 
 class MarketService {
+  static const _oauthRedirectUrl = 'souq-albayaa://login-callback/';
   static bool initialized = false;
   bool get isConfigured => initialized;
 
   SupabaseClient get _client => Supabase.instance.client;
   String? get userId => isConfigured ? _client.auth.currentUser?.id : null;
+  Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
 
   Future<List<Product>> fetchProducts({int page = 0, int pageSize = 20}) async {
     final from = page * pageSize;
@@ -449,6 +452,23 @@ class MarketService {
     );
   }
 
+  Future<void> sendPhoneSignInOtp(String phone) async {
+    if (!isConfigured) throw StateError('أضف إعدادات Supabase أولاً');
+    await _client.auth.signInWithOtp(
+      phone: _normalizeIraqiPhone(phone),
+      shouldCreateUser: false,
+      channel: OtpChannel.sms,
+    );
+  }
+
+  Future<bool> signInWithFacebook() async {
+    if (!isConfigured) throw StateError('أضف إعدادات Supabase أولاً');
+    return _client.auth.signInWithOAuth(
+      OAuthProvider.facebook,
+      redirectTo: kIsWeb ? null : _oauthRedirectUrl,
+    );
+  }
+
   Future<bool> signUp({
     required String credential,
     required String password,
@@ -473,7 +493,7 @@ class MarketService {
     return response.session != null;
   }
 
-  Future<void> verifyPhoneSignUp(String phone, String token) async {
+  Future<void> verifyPhoneOtp(String phone, String token) async {
     if (!isConfigured) throw StateError('أضف إعدادات Supabase أولاً');
     await _client.auth.verifyOTP(
       phone: _normalizeIraqiPhone(phone),

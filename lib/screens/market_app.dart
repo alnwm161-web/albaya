@@ -2977,6 +2977,8 @@ class _AddListingScreenState extends State<AddListingScreen> {
   }
 }
 
+enum _AuthMethod { email, phone }
+
 class AuthSheet extends StatefulWidget {
   const AuthSheet({required this.service, required this.onSignedIn, super.key});
   final MarketService service;
@@ -2987,22 +2989,45 @@ class AuthSheet extends StatefulWidget {
 }
 
 class _AuthSheetState extends State<AuthSheet> {
+  final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   String _governorate = 'بغداد';
+  _AuthMethod _authMethod = _AuthMethod.email;
   bool _registering = false;
   bool _phonePublic = false;
   bool _awaitingPhoneOtp = false;
+  bool _emailConfirmationSent = false;
+  bool _passwordVisible = false;
   String? _phoneForOtp;
   bool _busy = false;
+  bool _sendingPhoneOtp = false;
+  bool _facebookSignInPending = false;
+  StreamSubscription<AuthState>? _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _authSubscription = widget.service.authStateChanges.listen((state) {
+      if (!_facebookSignInPending || state.event != AuthChangeEvent.signedIn) {
+        return;
+      }
+      _facebookSignInPending = false;
+      widget.onSignedIn();
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
 
   @override
   void dispose() {
+    _authSubscription?.cancel();
     _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     _name.dispose();
     _phone.dispose();
     _otp.dispose();
@@ -3010,135 +3035,505 @@ class _AuthSheetState extends State<AuthSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      10,
-      20,
-      MediaQuery.viewInsetsOf(context).bottom + 25,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'تسجيل الدخول',
-          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20),
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset + 20),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 520,
+              maxHeight: MediaQuery.sizeOf(context).height * .9,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: emerald.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: const Icon(
+                          Icons.storefront_outlined,
+                          color: emerald,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _emailConfirmationSent
+                                  ? 'تحقق من بريدك'
+                                  : _awaitingPhoneOtp
+                                  ? 'تأكيد رقم الهاتف'
+                                  : _registering
+                                  ? 'إنشاء حساب جديد'
+                                  : 'مرحباً بعودتك',
+                              style: const TextStyle(
+                                color: ink,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _emailConfirmationSent
+                                  ? 'خطوة أخيرة لتفعيل حسابك'
+                                  : _awaitingPhoneOtp
+                                  ? 'أدخل الرمز المرسل برسالة SMS'
+                                  : _registering
+                                  ? 'انضم إلى سوق البياع'
+                                  : 'سجّل الدخول لمتابعة حسابك',
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'إغلاق',
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  if (_emailConfirmationSent)
+                    _buildEmailConfirmation()
+                  else ...[
+                    if (!_awaitingPhoneOtp) ...[
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.login),
+                            label: Text('تسجيل الدخول'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.person_add_alt_1),
+                            label: Text('حساب جديد'),
+                          ),
+                        ],
+                        selected: {_registering},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (selection) => setState(() {
+                                _registering = selection.first;
+                                _formKey.currentState?.reset();
+                              }),
+                      ),
+                      const SizedBox(height: 16),
+                      SegmentedButton<_AuthMethod>(
+                        segments: const [
+                          ButtonSegment(
+                            value: _AuthMethod.email,
+                            icon: Icon(Icons.email_outlined),
+                            label: Text('البريد الإلكتروني'),
+                          ),
+                          ButtonSegment(
+                            value: _AuthMethod.phone,
+                            icon: Icon(Icons.sms_outlined),
+                            label: Text('الهاتف'),
+                          ),
+                        ],
+                        selected: {_authMethod},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (selection) => setState(() {
+                                _authMethod = selection.first;
+                                _formKey.currentState?.reset();
+                              }),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_awaitingPhoneOtp) ...[
+                            Text(
+                              'أرسلنا رمز التحقق إلى $_phoneForOtp',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: muted, height: 1.6),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _otp,
+                              keyboardType: TextInputType.number,
+                              textAlign: TextAlign.center,
+                              textDirection: TextDirection.ltr,
+                              autofillHints: const [AutofillHints.oneTimeCode],
+                              decoration: const InputDecoration(
+                                labelText: 'رمز SMS',
+                                prefixIcon: Icon(Icons.verified_user_outlined),
+                                hintText: 'أدخل رمز التحقق',
+                              ),
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'أدخل رمز التحقق'
+                                  : null,
+                            ),
+                          ] else ...[
+                            if (_registering) ...[
+                              TextFormField(
+                                controller: _name,
+                                textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.name],
+                                decoration: const InputDecoration(
+                                  labelText: 'الاسم الكامل',
+                                  prefixIcon: Icon(Icons.person_outline),
+                                ),
+                                validator: (value) =>
+                                    _registering &&
+                                        (value == null || value.trim().isEmpty)
+                                    ? 'أدخل الاسم الكامل'
+                                    : null,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            if (_authMethod == _AuthMethod.email) ...[
+                              TextFormField(
+                                controller: _email,
+                                keyboardType: TextInputType.emailAddress,
+                                textDirection: TextDirection.ltr,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.email],
+                                decoration: const InputDecoration(
+                                  labelText: 'البريد الإلكتروني',
+                                  prefixIcon: Icon(Icons.alternate_email),
+                                ),
+                                validator: (value) {
+                                  final email = value?.trim() ?? '';
+                                  if (email.isEmpty) {
+                                    return 'أدخل بريدك الإلكتروني';
+                                  }
+                                  if (!email.contains('@') ||
+                                      !email.split('@').last.contains('.')) {
+                                    return 'تحقق من صيغة البريد الإلكتروني';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              if (_registering) ...[
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _phone,
+                                  keyboardType: TextInputType.phone,
+                                  textDirection: TextDirection.ltr,
+                                  textInputAction: TextInputAction.next,
+                                  autofillHints: const [
+                                    AutofillHints.telephoneNumber,
+                                  ],
+                                  decoration: const InputDecoration(
+                                    labelText: 'رقم واتساب',
+                                    hintText: '07xxxxxxxxx أو +9647xxxxxxxxx',
+                                    prefixIcon: Icon(Icons.phone_iphone),
+                                  ),
+                                  validator: (value) =>
+                                      value == null || value.trim().isEmpty
+                                      ? 'أدخل رقم واتساب للتواصل'
+                                      : null,
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'البريد لتسجيل الدخول، ورقم واتساب للتواصل فقط.',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ] else ...[
+                              TextFormField(
+                                controller: _phone,
+                                keyboardType: TextInputType.phone,
+                                textDirection: TextDirection.ltr,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [
+                                  AutofillHints.telephoneNumber,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: _registering
+                                      ? 'رقم الهاتف / واتساب'
+                                      : 'رقم الهاتف',
+                                  hintText: '07xxxxxxxxx أو +9647xxxxxxxxx',
+                                  prefixIcon: const Icon(Icons.phone_iphone),
+                                ),
+                                validator: (value) =>
+                                    value == null || value.trim().isEmpty
+                                    ? 'أدخل رقم الهاتف'
+                                    : null,
+                              ),
+                              if (_registering)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'سيُرسل رمز SMS لهذا الرقم، وسيُستخدم أيضاً للتواصل عبر واتساب.',
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                            const SizedBox(height: 12),
+                            if (_registering ||
+                                _authMethod == _AuthMethod.email) ...[
+                              TextFormField(
+                                controller: _password,
+                                obscureText: !_passwordVisible,
+                                textDirection: TextDirection.ltr,
+                                textInputAction: _registering
+                                    ? TextInputAction.next
+                                    : TextInputAction.done,
+                                autofillHints: [
+                                  _registering
+                                      ? AutofillHints.newPassword
+                                      : AutofillHints.password,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: 'كلمة المرور',
+                                  prefixIcon: const Icon(Icons.lock_outline),
+                                  suffixIcon: IconButton(
+                                    tooltip: _passwordVisible
+                                        ? 'إخفاء كلمة المرور'
+                                        : 'إظهار كلمة المرور',
+                                    onPressed: () => setState(
+                                      () =>
+                                          _passwordVisible = !_passwordVisible,
+                                    ),
+                                    icon: Icon(
+                                      _passwordVisible
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined,
+                                    ),
+                                  ),
+                                ),
+                                validator: (value) {
+                                  final password = value ?? '';
+                                  if (password.isEmpty) {
+                                    return 'أدخل كلمة المرور';
+                                  }
+                                  if (_registering && password.length < 6) {
+                                    return 'يجب ألا تقل كلمة المرور عن 6 أحرف';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ],
+                            if (_registering) ...[
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _confirmPassword,
+                                obscureText: !_passwordVisible,
+                                textDirection: TextDirection.ltr,
+                                textInputAction: TextInputAction.done,
+                                decoration: const InputDecoration(
+                                  labelText: 'تأكيد كلمة المرور',
+                                  prefixIcon: Icon(Icons.lock_reset_outlined),
+                                ),
+                                validator: (value) => value != _password.text
+                                    ? 'كلمتا المرور غير متطابقتين'
+                                    : null,
+                              ),
+                            ],
+                            if (_registering) ...[
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<String>(
+                                initialValue: _governorate,
+                                decoration: const InputDecoration(
+                                  labelText: 'المحافظة',
+                                  prefixIcon: Icon(Icons.location_on_outlined),
+                                ),
+                                items: governorates
+                                    .map(
+                                      (name) => DropdownMenuItem(
+                                        value: name,
+                                        child: Text(name),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) => setState(
+                                  () => _governorate = value ?? 'بغداد',
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                value: _phonePublic,
+                                onChanged: (value) =>
+                                    setState(() => _phonePublic = value),
+                                title: const Text('إظهار رقم واتساب للزوار'),
+                                subtitle: const Text(
+                                  'اختياري؛ يبقى الرقم مخفياً ما لم تفعّل هذا الخيار.',
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _busy ? null : _signIn,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: emerald,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Icon(
+                                _awaitingPhoneOtp
+                                    ? Icons.verified_outlined
+                                    : _registering
+                                    ? Icons.person_add_alt_1
+                                    : Icons.login,
+                              ),
+                        label: Text(
+                          _busy
+                              ? _sendingPhoneOtp
+                                    ? 'جارٍ إرسال الرمز...'
+                                    : 'جارٍ التحقق...'
+                              : _awaitingPhoneOtp
+                              ? 'تأكيد الرمز'
+                              : _registering
+                              ? 'إنشاء الحساب'
+                              : _authMethod == _AuthMethod.phone
+                              ? 'إرسال رمز SMS'
+                              : 'تسجيل الدخول',
+                        ),
+                      ),
+                    ),
+                    if (!_registering && !_awaitingPhoneOtp) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _signInWithFacebook,
+                        icon: const Icon(
+                          Icons.facebook,
+                          color: Color(0xFF1877F2),
+                        ),
+                        label: const Text('المتابعة باستخدام Facebook'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: ink,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          _awaitingPhoneOtp
-              ? 'أدخل رمز التحقق المرسل إلى هاتفك'
-              : _registering
-              ? 'أنشئ حسابك وابدأ البيع والشراء'
-              : 'استخدم بريدك الإلكتروني وكلمة المرور',
-          style: TextStyle(color: muted),
+      ),
+    );
+  }
+
+  Widget _buildEmailConfirmation() => Column(
+    children: [
+      Container(
+        width: 72,
+        height: 72,
+        decoration: BoxDecoration(
+          color: emerald.withValues(alpha: .1),
+          borderRadius: BorderRadius.circular(24),
         ),
-        const SizedBox(height: 18),
-        if (_registering && !_awaitingPhoneOtp) ...[
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: 'الاسم الكامل'),
-          ),
-          TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'رقم الهاتف / واتساب'),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _phonePublic,
-            onChanged: (value) => setState(() => _phonePublic = value),
-            title: const Text('إظهار رقمي للزوار'),
-            subtitle: const Text(
-              'إذا فعّلت هذا الخيار، سيظهر رقمك مع إعلاناتك.',
-            ),
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: _governorate,
-            decoration: const InputDecoration(labelText: 'المحافظة'),
-            items: governorates
-                .map((name) => DropdownMenuItem(value: name, child: Text(name)))
-                .toList(),
-            onChanged: (value) =>
-                setState(() => _governorate = value ?? 'بغداد'),
-          ),
-        ],
-        if (_awaitingPhoneOtp)
-          TextField(
-            controller: _otp,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'رمز SMS'),
-          )
-        else ...[
-          TextField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'البريد الإلكتروني أو رقم الهاتف (+964)',
-            ),
-          ),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'كلمة المرور'),
-          ),
-        ],
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: _busy ? null : _signIn,
-            style: FilledButton.styleFrom(backgroundColor: emerald),
-            child: Text(
-              _busy
-                  ? 'جارٍ التحقق...'
-                  : _awaitingPhoneOtp
-                  ? 'تحقق'
-                  : 'دخول',
-            ),
-          ),
+        child: const Icon(
+          Icons.mark_email_read_outlined,
+          color: emerald,
+          size: 36,
         ),
-        if (!_awaitingPhoneOtp)
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() => _registering = !_registering),
-            child: Text(
-              _registering
-                  ? 'لديك حساب؟ سجّل الدخول'
-                  : 'مستخدم جديد؟ أنشئ حساباً',
-            ),
-          ),
-      ],
-    ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'تحقق من بريدك الإلكتروني',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'أرسلنا تعليمات تفعيل الحساب إلى ${_email.text.trim()}. '
+        'بعد تأكيد البريد، ارجع إلى التطبيق وسجّل الدخول.',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: muted, height: 1.7),
+      ),
+      const SizedBox(height: 20),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: () => setState(() {
+            _emailConfirmationSent = false;
+            _registering = false;
+            _password.clear();
+            _confirmPassword.clear();
+          }),
+          child: const Text('العودة إلى تسجيل الدخول'),
+        ),
+      ),
+    ],
   );
 
   Future<void> _signIn() async {
-    setState(() => _busy = true);
+    if (_emailConfirmationSent) return;
+    if (!_formKey.currentState!.validate()) return;
+    _facebookSignInPending = false;
+    setState(() {
+      _busy = true;
+      _sendingPhoneOtp =
+          !_awaitingPhoneOtp &&
+          !_registering &&
+          _authMethod == _AuthMethod.phone;
+    });
     try {
       if (_awaitingPhoneOtp) {
-        await widget.service.verifyPhoneSignUp(_phoneForOtp!, _otp.text.trim());
+        await widget.service.verifyPhoneOtp(_phoneForOtp!, _otp.text.trim());
         widget.onSignedIn();
         if (mounted) Navigator.pop(context);
+      } else if (!_registering && _authMethod == _AuthMethod.phone) {
+        final phone = _phone.text.trim();
+        await widget.service.sendPhoneSignInOtp(phone);
+        if (!mounted) return;
+        setState(() {
+          _awaitingPhoneOtp = true;
+          _phoneForOtp = phone;
+          _otp.clear();
+        });
+        _showAuthMessage('تم إرسال رمز التحقق عبر SMS إلى $phone');
       } else if (_registering) {
-        if (_name.text.trim().isEmpty) {
-          throw StateError('أدخل الاسم الكامل');
-        }
-        final credential = _email.text.trim();
-        if (credential.isEmpty || _password.text.length < 6) {
-          throw StateError(
-            'أدخل البريد أو الهاتف وكلمة مرور من 6 أحرف على الأقل',
-          );
-        }
-        final isEmail = credential.contains('@');
-        if (isEmail && _phone.text.trim().isEmpty) {
-          throw StateError('أدخل رقم هاتف واتساب لحسابك');
-        }
+        final isEmail = _authMethod == _AuthMethod.email;
+        final credential = isEmail ? _email.text.trim() : _phone.text.trim();
         final hasSession = await widget.service.signUp(
           credential: credential,
           password: _password.text,
           name: _name.text.trim(),
-          phone: _phone.text.trim().isEmpty ? credential : _phone.text.trim(),
+          phone: _phone.text.trim(),
           governorate: _governorate,
           phonePublic: _phonePublic,
         );
@@ -3147,37 +3542,63 @@ class _AuthSheetState extends State<AuthSheet> {
           setState(() {
             _awaitingPhoneOtp = true;
             _phoneForOtp = credential;
+            _password.clear();
+            _confirmPassword.clear();
+          });
+        } else if (isEmail && !hasSession) {
+          setState(() {
+            _emailConfirmationSent = true;
+            _password.clear();
+            _confirmPassword.clear();
           });
         } else {
           if (hasSession) widget.onSignedIn();
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                isEmail && !hasSession
-                    ? 'تم إنشاء الحساب. تحقق من بريدك الإلكتروني لتأكيده.'
-                    : 'تم إنشاء الحساب بنجاح.',
-              ),
-            ),
-          );
+          _showAuthMessage('تم إنشاء الحساب بنجاح.');
           Navigator.pop(context);
         }
       } else {
-        if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-          throw StateError('أدخل البريد/الهاتف وكلمة المرور');
-        }
-        await widget.service.signIn(_email.text.trim(), _password.text);
+        final credential = _authMethod == _AuthMethod.email
+            ? _email.text.trim()
+            : _phone.text.trim();
+        await widget.service.signIn(credential, _password.text);
         widget.onSignedIn();
         if (mounted) Navigator.pop(context);
       }
     } catch (error) {
+      if (mounted) _showAuthMessage('تعذر إكمال العملية: $error');
+    } finally {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('تعذر تسجيل الدخول: $error')));
+        setState(() {
+          _busy = false;
+          _sendingPhoneOtp = false;
+        });
       }
+    }
+  }
+
+  Future<void> _signInWithFacebook() async {
+    setState(() {
+      _busy = true;
+      _facebookSignInPending = true;
+    });
+    try {
+      final launched = await widget.service.signInWithFacebook();
+      if (!launched && mounted) {
+        _facebookSignInPending = false;
+        _showAuthMessage('تعذر فتح تسجيل الدخول عبر Facebook.');
+      }
+    } catch (error) {
+      _facebookSignInPending = false;
+      if (mounted) _showAuthMessage('تعذر تسجيل الدخول عبر Facebook: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showAuthMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
