@@ -6,6 +6,15 @@
 
 https://alnwm161-web.github.io/albaya/
 
+## نشر نسخة الويب
+
+ينشر GitHub Actions تطبيق Flutter Web تلقائياً عند الدفع إلى فرع `main`. لإعداد النشر:
+
+1. من `Settings > Pages` اختر `GitHub Actions` كمصدر البناء والنشر.
+2. من `Settings > Secrets and variables > Actions` أضف السرّين `SUPABASE_URL` و`SUPABASE_ANON_KEY` باستخدام عنوان المشروع ومفتاح النشر العام من Supabase. لا تستخدم مفتاح `service_role` أو `sb_secret`.
+
+ينتج البناء نسخة Release مع مسار GitHub Pages الصحيح، ويضم صفحات الخصوصية وحذف الحساب الموجودة في `web/`.
+
 ## التشغيل
 
 ```powershell
