@@ -36,6 +36,10 @@ jobs:
             echo "::error::Set the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets before deploying."
             exit 1
           fi
+          if [[ "$SUPABASE_ANON_KEY" == sb_secret_* || "$SUPABASE_ANON_KEY" == service_role* || "$SUPABASE_ANON_KEY" == *SECRET* ]]; then
+            echo "::error::SUPABASE_ANON_KEY is a server secret. Use the publishable/anon key, never a service_role or sb_secret key."
+            exit 1
+          fi
 
           flutter pub get
           flutter build web --release \

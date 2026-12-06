@@ -39,6 +39,13 @@ Future<void> main() async {
       'مرر SUPABASE_URL و SUPABASE_ANON_KEY معاً أو اتركهما فارغين للمعاينة.',
     );
   }
+  if (anonKey.startsWith('sb_secret_') ||
+      anonKey.startsWith('service_role') ||
+      anonKey.contains('SECRET')) {
+    throw StateError(
+      'لا تستخدم مفتاحاً سرياً في تطبيق الويب. استخدم مفتاح publishable/anon من إعدادات Supabase.',
+    );
+  }
   if (url.isNotEmpty && anonKey.isNotEmpty) {
     await Supabase.initialize(url: url, publishableKey: anonKey);
     MarketService.initialized = true;
@@ -362,11 +369,10 @@ class _MarketShellState extends State<MarketShell> {
 
   Widget _navItem(int index, IconData icon, String title) {
     final selected = _tab == index;
-    return InkWell(
-      onTap: () => setState(() => _tab = index),
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        width: 68,
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _tab = index),
+        borderRadius: BorderRadius.circular(14),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
